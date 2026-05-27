@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Калейдоскоп</title>
+<style>
+  :root {
+    --bg: #0b0b14;
+    --panel: rgba(20, 20, 32, 0.78);
+    --panel-border: rgba(255, 255, 255, 0.08);
+    --text: #e9e9f3;
+    --muted: #9a9ab0;
+    --accent: #7aa9ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    overflow: hidden;
+    user-select: none;
+  }
+  #canvas {
+    position: fixed; inset: 0;
+    width: 100vw; height: 100vh;
+    display: block;
+    cursor: crosshair;
+    touch-action: none;
+  }
+  .panel {
+    position: fixed;
+    top: 16px; left: 16px;
+    background: var(--panel);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    min-width: 240px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    z-index: 10;
+  }
+  .panel h1 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px;
+    margin: 8px 0;
+    font-size: 13px;
+  }
+  .row label { color: var(--muted); }
+  .row .val { color: var(--text); font-variant-numeric: tabular-nums; min-width: 28px; text-align: right; }
+  input[type=range] {
+    flex: 1;
+    accent-color: var(--accent);
+  }
+  .buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  button {
+    appearance: none;
+    border: 1px solid var(--panel-border);
+    background: rgba(255,255,255,0.04);
+    color: var(--text);
+    padding: 8px 10px;
+    border-radius: 9px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.05s;
+  }
+  button:hover { background: rgba(255,255,255,0.09); }
+  button:active { transform: translateY(1px); }
+  button.primary {
+    background: var(--accent);
+    color: #0b0b14;
+    border-color: transparent;
+    font-weight: 600;
+  }
+  button.primary:hover { background: #92bbff; }
+  .toggle {
+    display: flex; gap: 4px;
+    background: rgba(255,255,255,0.04);
+    padding: 3px;
+    border-radius: 9px;
+    border: 1px solid var(--panel-border);
+  }
+  .toggle button {
+    flex: 1; border: none; background: transparent;
+    padding: 5px 4px; font-size: 12px; color: var(--muted);
+  }
+  .toggle button.active {
+    background: var(--accent); color: #0b0b14; font-weight: 600;
+  }
+  .hint {
+    position: fixed;
+    bottom: 14px; left: 50%; transform: translateX(-50%);
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    padding: 6px 12px;
+    border-radius: 999px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    pointer-events: none;
+    z-index: 10;
+  }
+  .swatch {
+    display: inline-block; width: 14px; height: 14px;
+    border-radius: 50%; vertical-align: middle;
+    border: 1px solid rgba(255,255,255,0.2);
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div class="panel">
+  <h1>Калейдоскоп</h1>
+
+  <div class="row">
+    <label>Режим</label>
+    <div class="toggle" id="modeToggle">
+      <button data-mode="brush" class="active">Кисть</button>
+      <button data-mode="fill">Заливка</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <label>Симметрия</label>
+    <div class="toggle" id="symToggle">
+      <button data-sym="4">4</button>
+      <button data-sym="6" class="active">6</button>
+      <button data-sym="8">8</button>
+      <button data-sym="12">12</button>
+      <button data-sym="16">16</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <label for="size">Кисть</label>
+    <input id="size" type="range" min="1" max="40" value="6" />
+    <span class="val" id="sizeVal">6</span>
+  </div>
+
+  <div class="row">
+    <label for="speed">Цвет/сек</label>
+    <input id="speed" type="range" min="0" max="200" value="60" />
+    <span class="val" id="speedVal">60</span>
+  </div>
+
+  <div class="row">
+    <label for="alpha">Прозр.</label>
+    <input id="alpha" type="range" min="10" max="100" value="85" />
+    <span class="val" id="alphaVal">85</span>
+  </div>
+
+  <div class="row">
+    <label>Цвет</label>
+    <span><span class="swatch" id="swatch"></span></span>
+  </div>
+
+  <div class="row">
+    <label>Отражение</label>
+    <div class="toggle" id="mirrorToggle">
+      <button data-mirror="0" class="active">выкл</button>
+      <button data-mirror="1">вкл</button>
+    </div>
+  </div>
+
+  <div class="buttons">
+    <button id="clear">Очистить</button>
+    <button id="save" class="primary">Сохранить PNG</button>
+  </div>
+</div>
+
+<div class="hint">Зажми и води мышью · пробел — очистить · S — сохранить</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+
+  const state = {
+    mode: 'brush',       // 'brush' | 'fill'
+    segments: 6,
+    brushSize: 6,
+    colorSpeed: 60,      // hue degrees per second
+    alpha: 0.85,
+    mirror: false,
+    hue: Math.random() * 360,
+    drawing: false,
+    lastPoint: null,
+    lastFillPoint: null, // for min-distance gating in fill mode
+    lastTime: performance.now(),
+  };
+
+  // === Canvas sizing with DPR ===
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    // Preserve current art when resizing
+    const prev = document.createElement('canvas');
+    prev.width = canvas.width;
+    prev.height = canvas.height;
+    if (canvas.width > 0 && canvas.height > 0) {
+      prev.getContext('2d').drawImage(canvas, 0, 0);
+    }
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    paintBackground();
+    if (prev.width > 0) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(prev, 0, 0, prev.width, prev.height, 0, 0, canvas.width, canvas.height);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      prev.width = prev.height = 0;
+    }
+  }
+  function paintBackground() {
+    const w = canvas.width, h = canvas.height;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // subtle radial gradient
+    const g = ctx.createRadialGradient(w/2, h/2, 0, w/2, h/2, Math.max(w, h)/1.2);
+    g.addColorStop(0, '#16162a');
+    g.addColorStop(1, '#08080f');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // === Drawing primitives ===
+  function center() {
+    return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  }
+
+  function drawSegment(p1, p2, hue) {
+    ctx.strokeStyle = `hsla(${hue % 360}, 85%, 62%, ${state.alpha})`;
+    ctx.lineWidth = state.brushSize;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+  }
+
+  function drawBlob(x, y, r, hue) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0,   `hsla(${(hue) % 360}, 90%, 65%, ${state.alpha})`);
+    g.addColorStop(0.5, `hsla(${(hue + 40) % 360}, 85%, 55%, ${state.alpha * 0.35})`);
+    g.addColorStop(1,   `hsla(${(hue + 80) % 360}, 85%, 50%, 0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function fillAt(p) {
+    const c = center();
+    const dx = p.x - c.x, dy = p.y - c.y;
+    const segAngle = (Math.PI * 2) / state.segments;
+    const radius = state.brushSize * 8 + 40;
+
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.globalCompositeOperation = 'lighter';
+
+    for (let i = 0; i < state.segments; i++) {
+      const angle = i * segAngle;
+      ctx.save();
+      ctx.rotate(angle);
+      drawBlob(dx, dy, radius, state.hue + i * (360 / state.segments) * 0.2);
+      ctx.restore();
+
+      if (state.mirror) {
+        ctx.save();
+        ctx.rotate(angle);
+        ctx.scale(1, -1);
+        drawBlob(dx, dy, radius, state.hue + i * (360 / state.segments) * 0.2 + 30);
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // Convert a screen point to polar (relative to canvas center), apply segment, draw
+  function strokeAt(prev, curr) {
+    const c = center();
+    const dx1 = prev.x - c.x, dy1 = prev.y - c.y;
+    const dx2 = curr.x - c.x, dy2 = curr.y - c.y;
+
+    const segAngle = (Math.PI * 2) / state.segments;
+
+    ctx.save();
+    ctx.translate(c.x, c.y);
+
+    // Use slightly different hue per segment to add richness
+    for (let i = 0; i < state.segments; i++) {
+      const angle = i * segAngle;
+      ctx.save();
+      ctx.rotate(angle);
+      drawSegment(
+        { x: dx1, y: dy1 },
+        { x: dx2, y: dy2 },
+        state.hue + i * (360 / state.segments) * 0.15
+      );
+      ctx.restore();
+
+      if (state.mirror) {
+        ctx.save();
+        ctx.rotate(angle);
+        ctx.scale(1, -1);
+        drawSegment(
+          { x: dx1, y: dy1 },
+          { x: dx2, y: dy2 },
+          state.hue + i * (360 / state.segments) * 0.15 + 30
+        );
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // === Pointer handling ===
+  function getPoint(e) {
+    const t = (e.touches && e.touches[0]) || e;
+    return { x: t.clientX, y: t.clientY };
+  }
+
+  function onDown(e) {
+    e.preventDefault();
+    state.drawing = true;
+    const p = getPoint(e);
+    state.lastPoint = p;
+    state.lastFillPoint = null;
+    state.lastTime = performance.now();
+    if (state.mode === 'fill') {
+      fillAt(p);
+      state.lastFillPoint = p;
+    }
+  }
+  function onMove(e) {
+    if (!state.drawing) return;
+    e.preventDefault();
+    const now = performance.now();
+    const dt = (now - state.lastTime) / 1000;
+    state.lastTime = now;
+    state.hue = (state.hue + state.colorSpeed * dt) % 360;
+    updateSwatch();
+
+    const curr = getPoint(e);
+    if (state.mode === 'brush') {
+      if (state.lastPoint) strokeAt(state.lastPoint, curr);
+    } else {
+      // throttle fill drops by min distance so the canvas isn't flooded
+      const minStep = Math.max(20, state.brushSize * 4);
+      const lp = state.lastFillPoint;
+      if (!lp || Math.hypot(curr.x - lp.x, curr.y - lp.y) >= minStep) {
+        fillAt(curr);
+        state.lastFillPoint = curr;
+      }
+    }
+    state.lastPoint = curr;
+  }
+  function onUp() {
+    state.drawing = false;
+    state.lastPoint = null;
+    state.lastFillPoint = null;
+  }
+
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointerleave', onUp);
+
+  // === UI wiring ===
+  const modeToggle = document.getElementById('modeToggle');
+  modeToggle.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      modeToggle.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.mode = btn.dataset.mode;
+      canvas.style.cursor = state.mode === 'fill' ? 'cell' : 'crosshair';
+    });
+  });
+
+  const symToggle = document.getElementById('symToggle');
+  symToggle.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      symToggle.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.segments = parseInt(btn.dataset.sym, 10);
+    });
+  });
+
+  const mirrorToggle = document.getElementById('mirrorToggle');
+  mirrorToggle.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      mirrorToggle.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.mirror = btn.dataset.mirror === '1';
+    });
+  });
+
+  const sizeInput = document.getElementById('size');
+  const sizeVal = document.getElementById('sizeVal');
+  sizeInput.addEventListener('input', () => {
+    state.brushSize = +sizeInput.value;
+    sizeVal.textContent = sizeInput.value;
+  });
+
+  const speedInput = document.getElementById('speed');
+  const speedVal = document.getElementById('speedVal');
+  speedInput.addEventListener('input', () => {
+    state.colorSpeed = +speedInput.value;
+    speedVal.textContent = speedInput.value;
+  });
+
+  const alphaInput = document.getElementById('alpha');
+  const alphaVal = document.getElementById('alphaVal');
+  alphaInput.addEventListener('input', () => {
+    state.alpha = +alphaInput.value / 100;
+    alphaVal.textContent = alphaInput.value;
+  });
+
+  const swatch = document.getElementById('swatch');
+  function updateSwatch() {
+    swatch.style.background = `hsl(${state.hue % 360}, 85%, 62%)`;
+  }
+  updateSwatch();
+
+  document.getElementById('clear').addEventListener('click', () => {
+    paintBackground();
+  });
+
+  document.getElementById('save').addEventListener('click', () => {
+    const link = document.createElement('a');
+    const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    link.download = `kaleidoscope-${ts}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  });
+
+  // === Keyboard shortcuts ===
+  window.addEventListener('keydown', (e) => {
+    if (e.target.matches('input, textarea')) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      paintBackground();
+    } else if (e.key === 's' || e.key === 'S') {
+      document.getElementById('save').click();
+    }
+  });
+
+  // === Idle hue drift, so the swatch updates even without drawing ===
+  function tick() {
+    if (!state.drawing) {
+      const now = performance.now();
+      const dt = (now - state.lastTime) / 1000;
+      state.lastTime = now;
+      state.hue = (state.hue + state.colorSpeed * dt * 0.3) % 360;
+      updateSwatch();
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
